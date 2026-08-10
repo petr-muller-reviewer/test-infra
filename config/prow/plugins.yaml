@@ -1329,7 +1329,7 @@ plugins:
     - skip
     - slackevents
     - testfreeze
-    - transfer-issue
+    - issue-management
     - trick-or-treat
     - trigger
     - verify-owners
@@ -1549,7 +1549,7 @@ plugins:
     - shrug
     - size
     - skip
-    - transfer-issue
+    - issue-management
     - trick-or-treat
     - trigger
     - verify-owners
