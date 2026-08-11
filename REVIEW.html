@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Review: kubernetes/test-infra#36714</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+    color: #1a1a1a;
+    max-width: 860px;
+    margin: 2rem auto;
+    padding: 0 1.5rem;
+    background: #fafafa;
+  }
+  code, pre {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 0.9em;
+  }
+  pre {
+    background: #272822;
+    color: #f8f8f2;
+    padding: 0.8rem 1rem;
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+  code.inline {
+    background: #eee;
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+  }
+  header {
+    border-bottom: 2px solid #ddd;
+    padding-bottom: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  header dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.2rem 1rem;
+    margin: 0.5rem 0;
+  }
+  header dt { font-weight: 600; color: #555; }
+  header dt::after { content: ":"; }
+  .verdict {
+    display: inline-block;
+    padding: 0.3em 0.8em;
+    border-radius: 6px;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 0.85em;
+    letter-spacing: 0.03em;
+  }
+  .verdict.needs-discussion { background: #fff3cd; color: #7a5c00; }
+  .verdict.approve { background: #d4edda; color: #155724; }
+  .verdict.request-changes { background: #f8d7da; color: #721c24; }
+  section { margin-bottom: 2rem; }
+  h2 {
+    border-bottom: 1px solid #e0e0e0;
+    padding-bottom: 0.3rem;
+  }
+  .finding {
+    border-left: 4px solid #ccc;
+    padding: 0.6rem 1rem;
+    margin-bottom: 1rem;
+    background: #fff;
+    border-radius: 0 6px 6px 0;
+  }
+  .finding.blocking { border-color: #d9534f; }
+  .finding.should-fix { border-color: #f0ad4e; }
+  .finding.nit { border-color: #5bc0de; }
+  .finding.question { border-color: #999; }
+  .finding h3 { margin: 0 0 0.3rem 0; }
+  .badge {
+    display: inline-block;
+    font-size: 0.7em;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 0.1em 0.5em;
+    border-radius: 4px;
+    margin-right: 0.5em;
+    vertical-align: middle;
+  }
+  .blocking .badge { background: #d9534f; color: #fff; }
+  .should-fix .badge { background: #f0ad4e; color: #442; }
+  .nit .badge { background: #5bc0de; color: #023; }
+  .question .badge { background: #999; color: #fff; }
+  ul.plain li { margin-bottom: 0.4rem; }
+  .quote {
+    background: #f0f0f0;
+    border-left: 3px solid #bbb;
+    padding: 0.5rem 0.8rem;
+    font-style: italic;
+    margin: 0.6rem 0;
+  }
+  a { color: #0366d6; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Review: prow: enable issue-management plugin for kubernetes-sigs/external-dns</h1>
+  <dl>
+    <dt>PR</dt><dd><a href="https://github.com/kubernetes/test-infra/pull/36714">kubernetes/test-infra#36714</a></dd>
+    <dt>Head SHA</dt><dd><code class="inline">1b5a5d8b1032576d670b5fed0f3521d0a6bab3d8</code></dd>
+    <dt>Base</dt><dd><code class="inline">master</code></dd>
+    <dt>Reviewed at</dt><dd>2026-08-07T17:11:00Z</dd>
+  </dl>
+</header>
+
+<section>
+  <h2>Verdict</h2>
+  <p><span class="verdict needs-discussion">Needs discussion</span></p>
+  <p>The diff itself is a trivial, correctly-formatted 4-line config addition with no code-quality issues, and the plugin it enables checks out (real plugin, does what the PR claims, no extra config needed). The PR is not blocked by anything technical — it's blocked by an unresolved <code class="inline">/hold</code> questioning whether the workflow should be enabled at all, plus missing OWNERS approval, and has since gone <code class="inline">lifecycle/rotten</code> from inactivity (labeled the same day as this review).</p>
+</section>
+
+<section>
+  <h2>What this PR does</h2>
+  <ul class="plain">
+    <li>Adds a <code class="inline">kubernetes-sigs/external-dns</code> block to <code class="inline">config/prow/plugins.yaml</code> enabling the <code class="inline">issue-management</code> plugin.</li>
+    <li>This plugin provides <code class="inline">/link-issue</code> and <code class="inline">/unlink-issue</code> bot commands (org-members-only), plus approver-gated <code class="inline">/pin-issue</code>/<code class="inline">/unpin-issue</code> not mentioned in the PR description.</li>
+    <li>Author is an approver of external-dns, wants a scoped way to attach issues to PRs rather than relying on contributors using GitHub's "Fixes #" convention.</li>
+    <li>First and only repo in the file currently enabling this plugin.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  <p><em>None.</em> The diff is a mechanically correct, alphabetically-placed config addition — nothing to flag at the code level.</p>
+</section>
+
+<section>
+  <h2>Things I checked and was fine with</h2>
+  <ul class="plain">
+    <li><code class="inline">issue-management</code> is a real, registered plugin in <code class="inline">kubernetes-sigs/prow</code> (<code class="inline">pkg/plugins/issue-management/issue_management.go</code>), providing exactly <code class="inline">/link-issue</code>/<code class="inline">/unlink-issue</code> as described, gated on org membership. Requires no additional plugins.yaml config block.</li>
+    <li>Alphabetical placement: correct (<code class="inline">etcd-manager</code> → <code class="inline">external-dns</code> → <code class="inline">gcp-compute-persistent-disk-csi-driver</code>), matches file convention.</li>
+    <li>YAML formatting/indentation matches surrounding entries exactly.</li>
+    <li>Author's standing to request this for external-dns confirmed via the linked OWNERS file (listed approver).</li>
+    <li>Follow-up PRs the author cited as addressing cblecker's objections have both merged: kubernetes-sigs/prow#672 (2026-04-08) and kubernetes-sigs/prow#623 (2026-04-07).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Open questions for the author / thread</h2>
+  <ul class="plain">
+    <li>The <code class="inline">/hold</code> from cblecker (2026-03-24) questioned whether this plugin/workflow should be enabled at all, preferring contributor education over new tooling, citing gaps from a kubernetes-sigs/prow#556 review. Those follow-up PRs have since merged, and petr-muller commented supportively (2026-04-09) about a single-repo trial — but cblecker never explicitly lifted the hold. Is it still a live objection, or just stale?</li>
+    <li>The PR is still missing OWNERS approval (<code class="inline">config/OWNERS</code>, approver <code class="inline">chases2</code>) and is now <code class="inline">lifecycle/rotten</code> (labeled 2026-08-07, same day as this review, after <code class="inline">lifecycle/stale</code> on 2026-07-08). Is anyone actively pushing this forward?</li>
+  </ul>
+  <div class="quote">
+    Full thread (2026-03-24 to 2026-04-09): cblecker raised <code class="inline">/hold</code> citing no precedent elsewhere and a preference for contributor education over tooling; ivankatliarchuk pushed back (maintainer-scoped need, not a process fix) and filed the two follow-up prow PRs cblecker's review pointed at; petr-muller (this reviewer, in an earlier pass) commented supportively about trialing in a single willing repo: "enabling it in a single repository that wants it sounds like a good proving ground... I see no concerns with that, except maybe for creating a small DX inconsistency between k8s repos." No lgtm/approve has followed.
+  </div>
+</section>
+
+</body>
+</html>
