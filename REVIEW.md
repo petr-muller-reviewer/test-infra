@@ -3,8 +3,13 @@ pr: kubernetes/test-infra#36714
 title: "prow: enable issue-management plugin for kubernetes-sigs/external-dns"
 head_sha: 1b5a5d8b1032576d670b5fed0f3521d0a6bab3d8
 base: master
-reviewed_at: 2026-08-07T17:11:00Z
+reviewed_at: 2026-08-11T14:46:08Z
 verdict: needs-discussion
+refresh_log:
+  - from: 1b5a5d8b1032576d670b5fed0f3521d0a6bab3d8
+    to: 1b5a5d8b1032576d670b5fed0f3521d0a6bab3d8
+    at: 2026-08-11T14:46:08Z
+    summary: "No code change. Author commented 'still required' (2026-08-09) reasserting the request; hold/rotten labels unchanged."
 ---
 
 ## Summary
@@ -30,3 +35,5 @@ Adds a 4-line `kubernetes-sigs/external-dns` entry to `config/prow/plugins.yaml`
 
 ## Prior context
 Full objection/discussion thread on the PR (2026-03-24 to 2026-04-09): cblecker raised `/hold` citing no precedent elsewhere and preference for contributor education over tooling; ivankatliarchuk pushed back (maintainer-scoped need, not a process fix) and filed the two follow-up prow PRs cblecker's review pointed at; petr-muller (this reviewer, in an earlier pass) commented supportively about trialing in a single willing repo. No lgtm/approve has been given since.
+
+2026-08-09: ivankatliarchuk commented "still required", reasserting the request. No response from cblecker or an approver; `do-not-merge/hold` and `lifecycle/rotten` remain in place; no code change.
