@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>kubernetes/test-infra#38350</title><style>
+:root { --bg:#fff; --fg:#1f2328; --muted:#59636e; --border:#d1d9e0; --code-bg:#f6f8fa;
+  --link:#0969da; --red:#cf222e; --amber:#9a6700; --green:#1a7f37; --blue:#0969da; --gray:#59636e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9198a1;
+  --border:#3d444d; --code-bg:#151b23; --link:#4493f8; --red:#f85149; --amber:#d29922;
+  --green:#3fb950; --blue:#4493f8; --gray:#9198a1; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg);
+  font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:52rem; margin:0 auto; padding:2rem 1rem 4rem; }
+h1 { font-size:1.6rem; margin:0 0 .25rem; line-height:1.3; }
+h2 { font-size:1.25rem; margin:2.25rem 0 .75rem; padding-bottom:.3rem; border-bottom:1px solid var(--border); }
+h3 { font-size:1.05rem; margin:1.5rem 0 .5rem; }
+h4 { font-size:1rem; margin:1.25rem 0 .5rem; }
+a { color:var(--link); }
+code, pre { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.875em; }
+code { background:var(--code-bg); padding:.1em .35em; border-radius:4px; }
+pre { background:var(--code-bg); padding:.75rem 1rem; border-radius:6px; overflow-x:auto; line-height:1.45; }
+pre code { background:none; padding:0; }
+blockquote { margin:0; padding:0 1rem; color:var(--muted); border-left:3px solid var(--border); }
+ul, ol { padding-left:1.5rem; }
+.meta { color:var(--muted); font-size:.9rem; margin:.25rem 0 1rem; }
+.meta code { font-size:.85em; }
+.badges { display:flex; flex-wrap:wrap; gap:.5rem; margin:.75rem 0; }
+.badge, .tag { display:inline-block; border:1px solid currentColor; border-radius:999px;
+  padding:.05rem .6rem; font-size:.8rem; font-weight:600; white-space:nowrap; }
+.tag { margin-right:.4rem; vertical-align:.1em; }
+.c-red { color:var(--red); } .c-amber { color:var(--amber); } .c-green { color:var(--green); }
+.c-blue { color:var(--blue); } .c-gray { color:var(--gray); }
+details { margin:1rem 0; } summary { cursor:pointer; color:var(--muted); font-size:.9rem; }
+</style></head><body><main>
+<h1>modernise gcsweb</h1>
+<div class="meta"><a href="https://github.com/kubernetes/test-infra/pull/38350">kubernetes/test-infra#38350</a> · base <code>master</code> · head_sha <code>4edd54322b65</code> · reviewed_at <code>2026-11-26T18:57:25Z</code></div>
+<div class="badges"><span class="badge c-red">verdict: request-changes</span></div>
+<h2>Verdict</h2>
+<p>Good feature set and decent helper-level tests, but the file-href rewrite silently regresses a supported gcsweb deployment mode and the copy button does not copy what the PR says it copies. Both are small, local fixes.</p>
+<p>The listing/JS work is sound: only <code>li.grid-row</code> entries are reordered, the parent <code>..</code> row and header row are left alone, the third click restores original order, and copy still works after sorting because the handler is delegated on the grid. <code>formatSize</code>, <code>buildBreadcrumbs</code> and the rendered output are covered by tests, and <code>go test ./gcsweb/...</code> plus <code>go vet</code> are clean. The two issues I would hold the PR on are both in how a row's URL is computed: for GCS, file rows now link straight to <code>https://storage.googleapis.com/...</code>, which bypasses gcsweb's object proxy and breaks credentialed/private-bucket deployments, and the copy button copies whatever that href happens to resolve to rather than a GCS path.</p>
+<h2>What this PR does</h2>
+<ul>
+<li>Replaces raw byte counts with <code>formatSize</code> (B/K/M/G, one decimal).
+</li>
+<li>Adds client-side sorting for Name/Size/Modified via three-state header toggle buttons.
+</li>
+<li>Adds a per-row copy-to-clipboard icon on file and directory rows.
+</li>
+<li>Turns the plain path in the header into per-segment breadcrumb links.
+</li>
+<li>Drops the <code>gsutil</code> variant from the "Download" instructions, keeping <code>gcloud storage cp -r</code>.
+</li>
+<li>Incidental to the copy feature: GCS file rows now point at the anonymous public bucket host instead of gcsweb.
+</li></ul>
+<h2>Findings</h2>
+<h3><span class="tag c-red">blocking</span>GCS file links bypass gcsweb and require anonymous bucket read</h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/gcsweb.go#L651-L656">gcsweb/cmd/gcsweb/gcsweb.go:651-656</a></code>
+</li>
+<li>concern: gcsweb explicitly supports serving private buckets (<code>--oauth-token-file</code>, <code>--gcs-credentials-file</code>, <code>--use-default-credentials</code>) and proxies every object through <code>handleObject</code>, which also sets the object's content type/encoding/disposition. Pointing file rows at <code>pkgio.GSAnonHost</code> means those deployments 403 on every file click, and even for public buckets the primary navigation now silently leaves gcsweb while directory rows stay on it. Nothing in the PR description mentions changing file links, so this looks like a side effect of making the copy value convenient. Keep <code>href</code> on <code>inPath+rec.Name</code> and travel the external/<code>gs://</code> value separately (see next finding).
+</li>
+<li>excerpt:<pre><code>filePathPrefix := inPath
+if dir.ProwPath.StorageProvider() == providers.GS {
+    filePathPrefix = &quot;https://&quot; + pkgio.GSAnonHost + displayPath
+}
+for i := range dir.Contents {
+    dir.Contents[i].Render(out, filePathPrefix)
+}</code></pre>
+</li></ul>
+<h3><span class="tag c-amber">should-fix</span>Copy button copies <code>link.href</code>, so its payload varies by row type and provider</h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/templates.go#L273-L277">gcsweb/cmd/gcsweb/templates.go:273-277</a></code>
+</li>
+<li>concern: The PR says the icon "gives you the GCS path to the file", but for a GCS file it copies the <code>storage.googleapis.com</code> URL, for a directory it copies the gcsweb listing URL, and on S3 it copies the gcsweb URL too. That is three different meanings behind one button. Compute the payload explicitly from <code>ProwPath</code> (e.g. <code>gs://&lt;bucket&gt;/&lt;path&gt;</code> / <code>s3://...</code> for the directory case, <code>data-copy</code> on the button or on the row) and copy that. This also removes the need for the href rewrite above.
+</li>
+<li>excerpt:<pre><code>var link = btn.parentElement &amp;&amp; btn.parentElement.querySelector(&#x27;a&#x27;);
+if (!link) return;
+copyText(link.href).then(function() {</code></pre>
+</li></ul>
+<h3><span class="tag c-gray">nit</span>Name sorting starts descending</h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/templates.go#L194">gcsweb/cmd/gcsweb/templates.go:194</a></code>
+</li>
+<li>concern: The toggle always goes <code>none -&gt; desc -&gt; asc</code>, so the first click on Name gives Z-&gt;A; a directory listing conventionally sorts names ascending first (descending is the sensible default only for Size/Modified). Consider a per-column initial direction, and set <code>aria-sort</code> on the active header so the state is announced.
+</li>
+<li>excerpt:<pre><code>var next = current === &#x27;none&#x27; ? &#x27;desc&#x27; : (current === &#x27;desc&#x27; ? &#x27;asc&#x27; : &#x27;none&#x27;);</code></pre>
+</li></ul>
+<h3><span class="tag c-gray">nit</span><code>formatSize</code> tops out at gigabytes</h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/gcsweb.go#L668-L681">gcsweb/cmd/gcsweb/gcsweb.go:668-681</a></code>
+</li>
+<li>concern: <code>units</code> stops at <code>G</code>, so a 2 TiB object renders as <code>2048.0G</code> -- and <code>TestFormatSize</code> (<code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/gcsweb_test.go#L951">gcsweb/cmd/gcsweb/gcsweb_test.go:951</a></code>) asserts that as expected output. Adding <code>T</code> (and <code>P</code>, or a generic loop to exabytes) is a two-line change; if the current range is deliberate, a comment saying so would help.
+</li>
+<li>excerpt:<pre><code>units := []string{&quot;K&quot;, &quot;M&quot;, &quot;G&quot;}
+val := float64(size) / unit
+i := 0
+for i &lt; len(units)-1 &amp;&amp; math.Round(val*10)/10 &gt;= unit {</code></pre>
+</li></ul>
+<h3><span class="tag c-gray">nit</span>Clipboard failures are silently dropped</h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/templates.go#L276-L289">gcsweb/cmd/gcsweb/templates.go:276-289</a></code>
+</li>
+<li>concern: <code>copyText(...).then(...)</code> has no rejection handler, so when both <code>navigator.clipboard</code> and <code>execCommand(&#x27;copy&#x27;)</code> fail (insecure context, permissions) the user sees nothing and the console gets an unhandled rejection. A <code>.catch</code> that flips the title to "Copy failed" would be enough.
+</li>
+<li>excerpt:<pre><code>copyText(link.href).then(function() {
+    var useEl = btn.querySelector(&#x27;use&#x27;);
+    if (useEl) useEl.setAttribute(&#x27;href&#x27;, &#x27;#icon-check&#x27;);</code></pre>
+</li></ul>
+<h3><span class="tag c-blue">question</span>Paths are interpolated into an <code>href</code> with <code>text/template</code></h3>
+<ul>
+<li>where: <code><a href="https://github.com/kubernetes/test-infra/blob/4edd54322b6574caba754eb9a82cfd6388bdd1a0/gcsweb/cmd/gcsweb/templates.go#L328">gcsweb/cmd/gcsweb/templates.go:328</a></code>
+</li>
+<li>concern: <code>Breadcrumbs</code> values come from the request path, and the content-header template is parsed with <code>text/template</code>, so a path segment containing <code>&quot;</code> or <code>&lt;</code> is emitted unescaped into attribute and text context. I confirmed this is reachable (<code>/gcs/bucket/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;/</code> renders a live <code>&lt;script&gt;</code>), but it is pre-existing -- the same escaped-free echo already existed in <code>&lt;h3&gt;{{.Path}}&lt;/h3&gt;</code> and in the <code>..</code> row's href. This PR adds more sinks to an existing hole, so it is worth a follow-up (switching the listing templates to <code>html/template</code> would escape <code>{{.Name}}</code>/<code>{{.URL}}</code> and reject unsafe schemes) rather than blocking this PR on it.
+</li>
+<li>excerpt:<pre><code>&lt;h3&gt;/{{range .Breadcrumbs}}&lt;a href=&quot;{{.URL}}&quot;&gt;{{.Name}}&lt;/a&gt;/{{end}}&lt;/h3&gt;</code></pre>
+</li></ul>
+<h2>Checked</h2>
+<ul>
+<li><code>go test ./gcsweb/...</code> and <code>go vet ./gcsweb/cmd/gcsweb</code> pass; <code>gofmt -l</code> is clean.
+</li>
+<li>Breadcrumb URL construction is correct for <code>/gcs</code> and <code>/s3</code>, including the bucket-root case; <code>Render</code> appends a trailing slash before trimming, so <code>displayPath</code> is never empty in practice.
+</li>
+<li>Sorting JS only touches <code>li.grid-row</code>; header row, parent <code>..</code> row, and the <code>Next page</code> anchor stay put, and rows are reinserted before the node that followed the last row. Third click on a column restores the original order from the captured indexes.
+</li>
+<li><code>formatSize</code> rollover matches the tests, including <code>1048525 -&gt; 1.0M</code> and <code>1023 -&gt; 1023B</code>.
+</li>
+<li>The download snippet uses <code>ProwPath.FullPath</code>, so it is unaffected by alias rewriting of the request path.
+</li>
+<li>S3 rows keep relative <code>/s3/...</code> hrefs; only the GCS branch changes behavior.
+</li></ul>
+<h2>Open questions</h2>
+<ul>
+<li>Was moving GCS file links to <code>storage.googleapis.com</code> intentional? If yes, how are deployments using <code>--oauth-token-file</code>/<code>--gcs-credentials-file</code>/<code>--use-default-credentials</code> supposed to keep working? If no, can the href stay as-is and only the copy payload be external?
+</li>
+<li>Should the copy payload be <code>gs://bucket/object</code> (as the description implies, and what <code>gcloud storage cp</code> accepts) or the public HTTPS URL? The two are not interchangeable for private buckets.
+</li>
+<li>Is dropping the <code>gsutil</code> instructions acceptable for deployments still on older SDK images, or should it stay alongside <code>gcloud storage</code> for a release?
+</li></ul>
+</main></body></html>
